@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sortform — Sorting Algorithm Visualizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* ===== Design tokens ===== */
+  --ink:#0B0E14;
+  --ink-soft:#11151F;
+  --panel:#151A24;
+  --panel-2:#1A2030;
+  --line:#262E3F;
+  --line-soft:#1E2536;
+  --paper:#F2F0EA;
+  --paper-dim:#A7ADC0;
+  --paper-faint:#5B6378;
+
+  --amber:#FFB454;     /* comparing */
+  --amber-dim:#7A5A2A;
+  --teal:#5EE6C5;       /* sorted */
+  --teal-dim:#1F4A42;
+  --violet:#9D8CFF;     /* pivot / special */
+  --violet-dim:#3A3370;
+  --rose:#FF6B81;       /* swap flash */
+  --rose-dim:#5C2530;
+
+  --font-display:'JetBrains Mono', monospace;
+  --font-body:'Inter', sans-serif;
+
+  --radius:10px;
+  --radius-lg:16px;
+}
+
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--ink);
+  color:var(--paper);
+  font-family:var(--font-body);
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* faint skyline grid texture behind everything */
+.bg-grid{
+  position:fixed;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background-image:
+    linear-gradient(var(--line-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line-soft) 1px, transparent 1px);
+  background-size:48px 48px;
+  opacity:0.35;
+  mask-image:radial-gradient(ellipse 80% 60% at 50% 0%, black 0%, transparent 75%);
+}
+.bg-glow{
+  position:fixed;
+  top:-200px; left:50%;
+  width:900px; height:600px;
+  transform:translateX(-50%);
+  background:radial-gradient(circle, rgba(255,180,84,0.08) 0%, rgba(157,140,255,0.05) 45%, transparent 70%);
+  z-index:0;
+  pointer-events:none;
+}
+
+.app{
+  position:relative;
+  z-index:1;
+  max-width:1360px;
+  margin:0 auto;
+  padding:20px 24px 60px;
+}
+
+/* ===== Header ===== */
+.topbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding:6px 2px 22px;
+  border-bottom:1px solid var(--line-soft);
+  margin-bottom:22px;
+  flex-wrap:wrap;
+}
+.brand{
+  display:flex;
+  align-items:baseline;
+  gap:10px;
+}
+.brand-mark{
+  font-family:var(--font-display);
+  font-weight:800;
+  font-size:20px;
+  letter-spacing:-0.02em;
+  color:var(--paper);
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.brand-mark .bars{
+  display:inline-flex;
+  align-items:flex-end;
+  gap:2px;
+  height:16px;
+}
+.brand-mark .bars span{
+  width:3px;
+  display:block;
+  border-radius:1px;
+  background:var(--amber);
+}
+.brand-tag{
+  font-size:12px;
+  color:var(--paper-faint);
+  font-family:var(--font-display);
+}
+.topbar-right{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+}
+
+/* ===== Algo select + meta strip ===== */
+.algo-select-wrap{position:relative;}
+select.algo-select{
+  appearance:none;
+  background:var(--panel);
+  border:1px solid var(--line);
+  color:var(--paper);
+  font-family:var(--font-display);
+  font-weight:600;
+  font-size:13px;
+  padding:10px 34px 10px 14px;
+  border-radius:var(--radius);
+  cursor:pointer;
+  min-width:200px;
+  transition:border-color .15s ease, background .15s ease;
+}
+select.algo-select:hover{border-color:var(--amber-dim); background:var(--panel-2);}
+select.algo-select:focus-visible{outline:2px solid var(--amber); outline-offset:1px;}
+.algo-select-wrap::after{
+  content:'';
+  position:absolute;
+  right:13px; top:50%;
+  width:7px; height:7px;
+  border-right:1.5px solid var(--paper-dim);
+  border-bottom:1.5px solid var(--paper-dim);
+  transform:translateY(-65%) rotate(45deg);
+  pointer-events:none;
+}
+
+.icon-btn{
+  background:var(--panel);
+  border:1px solid var(--line);
+  color:var(--paper-dim);
+  width:38px; height:38px;
+  border-radius:var(--radius);
+  display:flex; align-items:center; justify-content:center;
+  cursor:pointer;
+  transition:border-color .15s ease, color .15s ease, background .15s ease;
+}
+.icon-btn:hover{border-color:var(--amber-dim); color:var(--amber); background:var(--panel-2);}
+.icon-btn:focus-visible{outline:2px solid var(--amber); outline-offset:1px;}
+.icon-btn.active{border-color:var(--teal); color:var(--teal);}
+.icon-btn svg{width:17px;height:17px;}
+
+/* ===== Layout: viz + side panel ===== */
+.layout{
+  display:grid;
+  grid-template-columns:1fr 340px;
+  gap:20px;
+  align-items:start;
+}
+@media (max-width:980px){
+  .layout{grid-template-columns:1fr;}
+}
+
+/* ===== Complexity badge row ===== */
+.meta-strip{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:16px;
+}
+.meta-pill{
+  font-family:var(--font-display);
+  font-size:11px;
+  padding:6px 10px;
+  border-radius:999px;
+  border:1px solid var(--line);
+  color:var(--paper-dim);
+  display:flex;
+  gap:6px;
+  align-items:center;
+  background:var(--panel);
+}
+.meta-pill b{color:var(--paper); font-weight:600;}
+.meta-pill .dot{width:6px;height:6px;border-radius:50%;}
+
+/* ===== Visualization stage ===== */
+.stage-card{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:var(--radius-lg);
+  padding:18px;
+  position:relative;
+  overflow:hidden;
+}
+.stage{
+  position:relative;
+  height:380px;
+  border-radius:var(--radius);
+  background:linear-gradient(180deg, var(--ink-soft) 0%, var(--ink) 100%);
+  border:1px solid var(--line-soft);
+  overflow:hidden;
+}
+.stage svg{display:block; width:100%; height:100%;}
+
+.bar-label{
+  font-family:var(--font-display);
+}
+
+/* completion sweep */
+.sweep-flash{
+  position:absolute; inset:0;
+  background:radial-gradient(circle at 50% 50%, rgba(94,230,197,0.18), transparent 70%);
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .6s ease;
+}
+.sweep-flash.show{opacity:1;}
+
+/* ===== Controls dock ===== */
+.dock{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-top:16px;
+  padding-top:16px;
+  border-top:1px solid var(--line-soft);
+}
+.btn{
+  font-family:var(--font-body);
+  font-weight:600;
+  font-size:13px;
+  padding:9px 16px;
+  border-radius:var(--radius);
+  border:1px solid var(--line);
+  background:var(--panel-2);
+  color:var(--paper);
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  gap:7px;
+  transition:transform .1s ease, border-color .15s ease, background .15s ease;
+}
+.btn:hover{border-color:var(--amber-dim); background:#202840;}
+.btn:active{transform:scale(0.97);}
+.btn:focus-visible{outline:2px solid var(--amber); outline-offset:1px;}
+.btn:disabled{opacity:0.4; cursor:not-allowed;}
+.btn svg{width:14px;height:14px;}
+.btn-primary{
+  background:linear-gradient(180deg, #FFC773, var(--amber));
+  border-color:var(--amber);
+  color:#1A1304;
+}
+.btn-primary:hover{background:linear-gradient(180deg, #FFD08A, #FFB454); border-color:#FFC773;}
+.btn-ghost{background:transparent;}
+.btn-icon-only{padding:9px 11px;}
+
+.dock-group{display:flex; gap:8px; align-items:center;}
+.dock-sep{width:1px; height:24px; background:var(--line); margin:0 2px;}
+
+/* sliders */
+.slider-block{display:flex; flex-direction:column; gap:4px; min-width:140px;}
+.slider-label{
+  font-family:var(--font-display);
+  font-size:11px;
+  color:var(--paper-faint);
+  display:flex;
+  justify-content:space-between;
+}
+.slider-label b{color:var(--paper-dim); font-weight:600;}
+input[type=range]{
+  -webkit-appearance:none;
+  width:100%;
+  height:4px;
+  border-radius:2px;
+  background:var(--line);
+  outline:none;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  width:14px; height:14px;
+  border-radius:50%;
+  background:var(--amber);
+  cursor:pointer;
+  border:2px solid var(--ink);
+  box-shadow:0 0 0 1px var(--amber-dim);
+}
+input[type=range]::-moz-range-thumb{
+  width:14px; height:14px;
+  border-radius:50%;
+  background:var(--amber);
+  cursor:pointer;
+  border:2px solid var(--ink);
+}
+
+/* ===== Stats ticker ===== */
+.ticker{
+  display:flex;
+  gap:0;
+  margin-top:14px;
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  overflow:hidden;
+  flex-wrap:wrap;
+}
+.ticker-item{
+  flex:1;
+  min-width:110px;
+  padding:12px 16px;
+  border-right:1px solid var(--line-soft);
+}
+.ticker-item:last-child{border-right:none;}
+.ticker-val{
+  font-family:var(--font-display);
+  font-size:20px;
+  font-weight:700;
+  color:var(--paper);
+  line-height:1.1;
+}
+.ticker-val.accent{color:var(--amber);}
+.ticker-lbl{
+  font-size:11px;
+  color:var(--paper-faint);
+  margin-top:3px;
+  text-transform:uppercase;
+  letter-spacing:0.04em;
+}
+
+/* ===== Side panel ===== */
+.side{display:flex; flex-direction:column; gap:16px;}
+.panel{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:var(--radius-lg);
+  padding:18px;
+}
+.panel-title{
+  font-family:var(--font-display);
+  font-size:12px;
+  text-transform:uppercase;
+  letter-spacing:0.06em;
+  color:var(--paper-faint);
+  margin:0 0 12px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+.panel-title .tab-row{display:flex; gap:6px;}
+.tab-btn{
+  font-family:var(--font-body);
+  font-size:11px;
+  font-weight:600;
+  padding:5px 9px;
+  border-radius:6px;
+  border:1px solid transparent;
+  background:transparent;
+  color:var(--paper-faint);
+  cursor:pointer;
+}
+.tab-btn.active{background:var(--panel-2); color:var(--paper); border-color:var(--line);}
+.tab-btn:hover{color:var(--paper);}
+
+.algo-name{
+  font-family:var(--font-display);
+  font-size:18px;
+  font-weight:700;
+  color:var(--paper);
+  margin:0 0 6px;
+}
+.algo-desc{
+  font-size:13px;
+  line-height:1.55;
+  color:var(--paper-dim);
+  margin:0 0 14px;
+}
+.complexity-table{
+  width:100%;
+  border-collapse:collapse;
+  font-family:var(--font-display);
+  font-size:12px;
+}
+.complexity-table th{
+  text-align:left;
+  color:var(--paper-faint);
+  font-weight:500;
+  padding:5px 6px 5px 0;
+  border-bottom:1px solid var(--line-soft);
+  font-size:10.5px;
+  text-transform:uppercase;
+  letter-spacing:.04em;
+}
+.complexity-table td{
+  padding:7px 6px 7px 0;
+  border-bottom:1px solid var(--line-soft);
+  color:var(--paper);
+}
+.complexity-table tr:last-child td{border-bottom:none;}
+.stability-tag{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:11px;
+  margin-top:10px;
+  color:var(--paper-dim);
+  font-family:var(--font-display);
+}
+.stability-tag .dot{width:7px;height:7px;border-radius:50%;}
+
+/* code viewer */
+.code-lang-row{display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;}
+pre.code-block{
+  margin:0;
+  background:var(--ink-soft);
+  border:1px solid var(--line-soft);
+  border-radius:8px;
+  padding:14px;
+  font-family:var(--font-display);
+  font-size:11.5px;
+  line-height:1.6;
+  color:var(--paper-dim);
+  overflow-x:auto;
+  white-space:pre-wrap;
+  word-break:break-word;
+  max-height:340px;
+}
+pre.code-block .kw{color:var(--violet);}
+pre.code-block .fn{color:var(--amber);}
+pre.code-block .cm{color:var(--paper-faint); font-style:italic;}
+pre.code-block .num{color:var(--teal);}
+
+/* legend */
+.legend{display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;}
+.legend-item{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--paper-faint); font-family:var(--font-display);}
+.legend-swatch{width:10px; height:10px; border-radius:3px;}
+
+/* footer note */
+.footnote{
+  text-align:center;
+  color:var(--paper-faint);
+  font-size:11.5px;
+  margin-top:30px;
+  font-family:var(--font-display);
+}
+
+/* scrollbar */
+::-webkit-scrollbar{width:8px; height:8px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--line); border-radius:4px;}
+
+/* reduced motion */
+@media (prefers-reduced-motion: reduce){
+  *{transition-duration:0.01ms !important; animation-duration:0.01ms !important;}
+}
+
+/* ===== Light theme ===== */
+body.light-theme{
+  --ink:#F2F0EA;
+  --ink-soft:#FAF8F2;
+  --panel:#FFFFFF;
+  --panel-2:#F2F0EA;
+  --line:#DCD7C8;
+  --line-soft:#E8E4D8;
+  --paper:#161A22;
+  --paper-dim:#4B5063;
+  --paper-faint:#8A8F9E;
+}
+body.light-theme .bg-grid{ opacity:0.5; }
+body.light-theme .bg-glow{ opacity:0.6; }
+body.light-theme .btn-primary{ color:#1A1304; }
+body.light-theme pre.code-block{ background:#FFFFFF; }
+
+/* visually hidden but accessible */
+.sr-only{
+  position:absolute; width:1px; height:1px;
+  overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap;
+}
+
+/* mobile tightening */
+@media (max-width:640px){
+  .stage{height:300px;}
+  .dock{justify-content:flex-start;}
+  .slider-block{min-width:120px;}
+  .ticker-item{min-width:90px; padding:10px 12px;}
+  .ticker-val{font-size:17px;}
+  .btn{padding:9px 13px; white-space:nowrap;}
+  .dock-group{flex-wrap:wrap;}
+}
+</style>
+</head>
+<body>
+
+<div class="bg-glow"></div>
+<div class="bg-grid"></div>
+
+<div class="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <span class="bars" aria-hidden="true">
+          <span style="height:6px;background:var(--paper-faint);"></span>
+          <span style="height:11px;background:var(--paper-dim);"></span>
+          <span style="height:16px;background:var(--amber);"></span>
+          <span style="height:9px;background:var(--paper-dim);"></span>
+          <span style="height:14px;background:var(--teal);"></span>
+        </span>
+        Sortform
+      </div>
+      <span class="brand-tag">/ order from chaos</span>
+    </div>
+    <div class="topbar-right">
+      <div class="algo-select-wrap">
+        <select id="algoSelect" class="algo-select" aria-label="Choose sorting algorithm"></select>
+      </div>
+      <button class="icon-btn" id="soundToggle" aria-label="Toggle sound effects" aria-pressed="false" title="Sound effects">
+        <svg id="soundIconOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:none"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 010 14.14M15.54 8.46a5 5 0 010 7.07"/></svg>
+        <svg id="soundIconOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+      </button>
+      <button class="icon-btn" id="themeToggle" aria-label="Toggle light and dark mode" title="Light / dark mode">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+      <button class="icon-btn" id="fullscreenToggle" aria-label="Toggle full screen" title="Full screen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3H5a2 2 0 00-2 2v3M16 3h3a2 2 0 012 2v3M21 16v3a2 2 0 01-2 2h-3M3 16v3a2 2 0 002 2h3"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="meta-strip" id="metaStrip"></div>
+
+  <div class="layout">
+    <!-- LEFT: visualization + controls -->
+    <div>
+      <div class="stage-card">
+        <div class="stage" id="stage">
+          <div class="sweep-flash" id="sweepFlash"></div>
+          <svg id="vizSvg" viewBox="0 0 1000 380" preserveAspectRatio="none" role="img" aria-label="Sorting visualization"></svg>
+        </div>
+
+        <div class="dock" role="group" aria-label="Playback controls">
+          <div class="dock-group">
+            <button class="btn btn-primary" id="playBtn">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              Sort
+            </button>
+            <button class="btn" id="pauseBtn" disabled>
+              <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>
+              Pause
+            </button>
+            <button class="btn btn-icon-only" id="stepBackBtn" aria-label="Step backward" title="Step backward">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zM20 18L9 12l11-6z"/></svg>
+            </button>
+            <button class="btn btn-icon-only" id="stepFwdBtn" aria-label="Step forward" title="Step forward">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM4 6l11 6-11 6z"/></svg>
+            </button>
+            <button class="btn btn-ghost btn-icon-only" id="resetBtn" aria-label="Reset" title="Reset">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6M23 20v-6h-6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
+            </button>
+          </div>
+
+          <div class="dock-sep"></div>
+
+          <div class="dock-group">
+            <button class="btn btn-ghost" id="shuffleBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+              New array
+            </button>
+            <div class="algo-select-wrap">
+              <select id="datasetSelect" class="algo-select" style="min-width:160px;" aria-label="Choose dataset shape"></select>
+            </div>
+            <div class="algo-select-wrap">
+              <select id="vizModeSelect" class="algo-select" style="min-width:130px;" aria-label="Choose visualization style"></select>
+            </div>
+          </div>
+
+          <div class="dock-sep"></div>
+
+          <div class="dock-group">
+            <div class="slider-block">
+              <label class="slider-label" for="sizeSlider"><span>Array size</span> <b id="sizeVal">60</b></label>
+              <input type="range" id="sizeSlider" min="5" max="500" value="60" />
+            </div>
+            <div class="slider-block">
+              <label class="slider-label" for="speedSlider"><span>Speed</span> <b id="speedVal">1.0x</b></label>
+              <input type="range" id="speedSlider" min="1" max="100" value="55" />
+            </div>
+          </div>
+        </div>
+
+        <div class="ticker" id="ticker"></div>
+      </div>
+
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <!-- RIGHT: info panel -->
+    <div class="side">
+      <div class="panel">
+        <div class="panel-title">
+          <span>Algorithm</span>
+          <div class="tab-row" id="infoTabs">
+            <button class="tab-btn active" data-tab="about">About</button>
+            <button class="tab-btn" data-tab="code">Code</button>
+          </div>
+        </div>
+
+        <div id="aboutTab">
+          <h2 class="algo-name" id="algoName">Bubble Sort</h2>
+          <p class="algo-desc" id="algoDesc">—</p>
+          <table class="complexity-table">
+            <thead><tr><th>Case</th><th>Time</th><th>Space</th></tr></thead>
+            <tbody id="complexityBody"></tbody>
+          </table>
+          <div class="stability-tag" id="stabilityTag"></div>
+        </div>
+
+        <div id="codeTab" style="display:none;">
+          <div class="code-lang-row" id="langRow"></div>
+          <pre class="code-block"><code id="codeBlock"></code></pre>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title"><span>Current step</span></div>
+        <p class="algo-desc" id="stepDesc" style="margin:0;">Press Sort to begin.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="footnote">Built for learning · keyboard: space = play/pause, ←/→ = step</div>
+</div>
+
+<script src="algorithms.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
